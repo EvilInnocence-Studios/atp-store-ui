@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { PayPalButtons } from "@paypal/react-paypal-js";
 import { IProduct } from "@store-shared/product/types";
 import { Button, Spin, Table } from "antd";
+import { useRef } from "react";
 import { Image } from "../Image";
 import { ProductPrice } from "../ProductPrice";
 import { CartProps } from "./Cart.d";
@@ -36,7 +37,10 @@ export const CartComponent = overridable(({ userId, createOrder, onApprove, onCa
         width: 16,
     }];
 
+    const createOrderErrorReportedRef = useRef(false);
+
     const handleCreateOrder = async (data: any, actions: any) => {
+        createOrderErrorReportedRef.current = false;
         try {
             const orderId = await createOrder(data, actions);
             if (!orderId) {
@@ -45,6 +49,7 @@ export const CartComponent = overridable(({ userId, createOrder, onApprove, onCa
             return orderId;
         } catch (error) {
             console.error("Error in createOrder:", error);
+            createOrderErrorReportedRef.current = true;
             onError(error);
             throw error; // Re-throw the error to handle it in the PayPal flow
         }
@@ -88,6 +93,10 @@ export const CartComponent = overridable(({ userId, createOrder, onApprove, onCa
                         onCancel={onCancel}
                         onError={(error) => {
                             console.error("PayPal onError:", error);
+                            if (createOrderErrorReportedRef.current) {
+                                createOrderErrorReportedRef.current = false;
+                                return;
+                            }
                             onError(error);
                         }}
                     />

@@ -35,6 +35,21 @@ const injectCartProps = createInjector(({}:ICartInputProps):ICartProps => {
 
     const ids = cart.products.map(prop("id"));
 
+    const reportOrderError = (stage: string, data: any) => {
+        console.error(`Order Error (${stage})`, data);
+        services().errorReport(`Order Error (${stage})`, {
+            stage,
+            error: serializeError(data),
+            context: {
+                userId: user.id,
+                cart: getCartContext(cart),
+                system: getSystemContext(),
+            }
+        }).catch((reportErr: any) => {
+            console.error("Failed to send errorReport:", reportErr);
+        });
+    };
+
     const createOrder = (_data:any, _actions:any) => {
         return services().order.start(
             user.id, {
@@ -49,40 +64,47 @@ const injectCartProps = createInjector(({}:ICartInputProps):ICartProps => {
         flash.success("Order placed successfully")();
         cart.clear();
         navigate(`/my-account/orders/${order.id}`);
-}
+    }
 
     const onApprove = (_data:any, actions:any) => 
         actions.order.capture().then((details:any) => 
             loader(() => services().order.finalize(user.id, details.id)
                 .then(finishOrder)
+                .catch((error: any) => {
+                    reportOrderError("finalize", error);
+                    flash.error("There was a problem finalizing your order. Please contact support.")();
+                })
             )
-        );
+        ).catch((error: any) => {
+            reportOrderError("capture", error);
+            flash.error("There was a problem capturing your PayPal payment. Please contact support.")();
+        });
 
     const onCancel = (data:any) => {
         services().errorReport("Order Cancelled", {
             error: serializeError(data),
             context: {
+                userId: user.id,
                 cart: getCartContext(cart),
                 system: getSystemContext(),
             }
+        }).catch((reportErr: any) => {
+            console.error("Failed to send errorReport:", reportErr);
         });
     }
 
     const onError = (data:any) => {
-        console.error("PayPal Error", data);
         flash.error("An error occurred while processing your order. Please try again or contact support.")();
-        services().errorReport("Order Error", {
-            error: serializeError(data),
-            context: {
-                cart: getCartContext(cart),
-                system: getSystemContext(),
-            }
-        });
+        reportOrderError("paypal", data);
     }
 
     const completeFreeOrder = () => {
         loader(() => services().order.finalizeFreeOrder(user.id, ids)
             .then(finishOrder)
+            .catch((error: any) => {
+                reportOrderError("completeFreeOrder", error);
+                flash.error("There was a problem completing your order. Please contact support.")();
+            })
         );
     }
 
